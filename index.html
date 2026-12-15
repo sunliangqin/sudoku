@@ -314,6 +314,7 @@
     let lastSeed;
     let press;
     let lastTap;
+    let keypadAudio;
 
     function shuffled(items) {
       const result = items.slice();
@@ -502,8 +503,40 @@
       }
     }
 
+    async function playKeySound() {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) {
+        console.warn('Keypad sound is not supported in this browser.');
+        return;
+      }
+
+      try {
+        keypadAudio ??= new Audio();
+        if (keypadAudio.state !== 'running') await keypadAudio.resume();
+        const now = keypadAudio.currentTime;
+        const tone = keypadAudio.createOscillator();
+        const volume = keypadAudio.createGain();
+        tone.frequency.setValueAtTime(660, now);
+        tone.frequency.exponentialRampToValueAtTime(440, now + .045);
+        volume.gain.setValueAtTime(.0001, now);
+        volume.gain.exponentialRampToValueAtTime(.08, now + .004);
+        volume.gain.exponentialRampToValueAtTime(.0001, now + .055);
+        tone.connect(volume);
+        volume.connect(keypadAudio.destination);
+        tone.onended = () => {
+          tone.disconnect();
+          volume.disconnect();
+        };
+        tone.start(now);
+        tone.stop(now + .055);
+      } catch (error) {
+        console.warn('Could not play the keypad sound.', error);
+      }
+    }
+
     function enterDigit(digit, commit = false) {
       if (solved) return;
+      playKeySound();
       if (clues[selected]) return showStatus('Fixed clues cannot be changed.', true);
       if (commit) return placeDigit(selected, digit);
       if (values[selected]) return showStatus('Hold this square to clear its entry.', true);
