@@ -325,6 +325,7 @@
     let solved = false;
     let lastSeed;
     let press;
+    let numberPress;
     let lastTap;
     let keypadAudio;
 
@@ -445,6 +446,7 @@
 
     function selectCell(index) {
       if (selected === index) return;
+      cancelNumberPress();
       selected = index;
       lastTap = undefined;
       if (status.classList.contains('error')) showStatus(notesHint);
@@ -473,6 +475,7 @@
       solution = answer;
       values = clues.slice();
       hiddenNotes = new Uint16Array(81);
+      cancelNumberPress();
       selected = values.indexOf(0);
       solved = false;
       press = undefined;
@@ -583,6 +586,16 @@
       showStatus('All possible notes restored for this square.');
     }
 
+    function cancelNumberPress() {
+      clearTimeout(numberPress?.timer);
+      numberPress = undefined;
+    }
+
+    function inButton(button, event) {
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      return event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom;
+    }
+
     const cells = [];
     for (let row = 0; row < 9; row++) {
       const boardRow = document.createElement('div');
@@ -624,30 +637,68 @@
       button.type = 'button';
       button.className = 'control digit';
       button.textContent = digit;
-      button.addEventListener('click', (event) => {
-        const { touch, held } = clickInput(event);
+      button.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary || event.button !== 0 || solved) return;
+        cancelNumberPress();
         lastTap = undefined;
-        enterDigit(digit, held);
-        if (!touch) focusCell();
+        const input = { button, digit, id: event.pointerId, type: event.pointerType, started: event.timeStamp, committed: false };
+        numberPress = input;
+        button.setPointerCapture(event.pointerId);
+        input.timer = setTimeout(() => {
+          input.committed = true;
+          enterDigit(digit, true);
+        }, holdTime);
+      });
+      button.addEventListener('click', (event) => {
+        if (event.detail !== 0) return;
+        cancelNumberPress();
+        lastTap = undefined;
+        enterDigit(digit);
+        focusCell();
       });
       keypad.append(button);
       return button;
     });
 
-    for (const control of [board, keypad]) {
-      control.addEventListener('pointerdown', (event) => {
-        press = event.isPrimary && event.button === 0
-          ? { button: event.target.closest('button'), type: event.pointerType, time: event.timeStamp }
-          : undefined;
-      });
-      control.addEventListener('pointercancel', () => { press = undefined; });
-      control.addEventListener('contextmenu', (event) => {
-        if (press?.type === 'touch') event.preventDefault();
+    board.addEventListener('pointerdown', (event) => {
+      press = event.isPrimary && event.button === 0
+        ? { button: event.target.closest('button'), type: event.pointerType, time: event.timeStamp }
+        : undefined;
+    });
+    board.addEventListener('pointercancel', () => { press = undefined; });
+    board.addEventListener('contextmenu', (event) => {
+      if (press?.type === 'touch') event.preventDefault();
+    });
+    keypad.addEventListener('contextmenu', (event) => {
+      if (numberPress?.type === 'touch') event.preventDefault();
+    });
+    window.addEventListener('pointermove', (event) => {
+      const input = numberPress;
+      if (input?.id === event.pointerId && !input.committed && !inButton(input.button, event)) cancelNumberPress();
+    });
+    window.addEventListener('pointerup', (event) => {
+      const input = numberPress;
+      if (input?.id !== event.pointerId) return;
+      cancelNumberPress();
+      if (!input.committed && inButton(input.button, event)) {
+        enterDigit(input.digit, event.timeStamp - input.started >= holdTime);
+      }
+      // A touch hold can fire before release grants permission to play audio.
+      if (input.committed && keypadAudio && keypadAudio.state !== 'running') {
+        keypadAudio.resume().catch((error) => console.warn('Could not resume game sounds.', error));
+      }
+      if (event.pointerType === 'mouse') focusCell();
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      window.addEventListener(type, (event) => {
+        if (numberPress?.id === event.pointerId) cancelNumberPress();
       });
     }
+    window.addEventListener('blur', cancelNumberPress);
 
     board.addEventListener('keydown', (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      cancelNumberPress();
       lastTap = undefined;
       const { key } = event;
       const letter = key.toLowerCase();
