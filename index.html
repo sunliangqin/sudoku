@@ -174,7 +174,13 @@
       line-height: 1.3;
     }
     #status.error { color: #9b242f; font-weight: 750; }
-    #status.success { color: #1c6b4c; font-weight: 750; }
+    #status.success {
+      padding-inline: .65rem;
+      border-radius: .5rem;
+      background: #e0f3e7;
+      color: var(--candidate);
+      font-weight: 750;
+    }
     @media (hover: hover) {
       .cell:hover:not(.selected) { background: #efe3ff; }
       .control:hover:not(:disabled):not(.primary):not(.candidate) { border-color: #9c83d9; }
@@ -296,6 +302,12 @@
     const allDigits = 0b111111111;
     const holdTime = 500;
     const notesHint = 'Tap a number for notes. Long-press to enter.';
+    const keySound = [{ offset: 0, duration: .055, frequency: 660, endFrequency: 440 }];
+    const winSound = [
+      { offset: .075, duration: .12, frequency: 523.25 },
+      { offset: .195, duration: .12, frequency: 659.25 },
+      { offset: .315, duration: .19, frequency: 783.99 },
+    ];
     const bit = (digit) => 1 << (digit - 1);
     const rowOf = (index) => Math.floor(index / 9);
     const colOf = (index) => index % 9;
@@ -475,8 +487,9 @@
       }
       values[index] = digit;
       solved = values.every(Boolean);
-      showStatus(solved ? 'Puzzle solved! Nice work.' : `Placed ${digit}. Pencil marks updated.`);
+      showStatus(solved ? 'Puzzle solved! Every number is correct.' : `Placed ${digit}. Pencil marks updated.`);
       render();
+      if (solved) playSound(winSound);
     }
 
     function confirmSingleNote(index) {
@@ -503,10 +516,10 @@
       }
     }
 
-    async function playKeySound() {
+    async function playSound(notes) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) {
-        console.warn('Keypad sound is not supported in this browser.');
+        console.warn('Game sounds are not supported in this browser.');
         return;
       }
 
@@ -514,29 +527,33 @@
         keypadAudio ??= new Audio();
         if (keypadAudio.state !== 'running') await keypadAudio.resume();
         const now = keypadAudio.currentTime;
-        const tone = keypadAudio.createOscillator();
-        const volume = keypadAudio.createGain();
-        tone.frequency.setValueAtTime(660, now);
-        tone.frequency.exponentialRampToValueAtTime(440, now + .045);
-        volume.gain.setValueAtTime(.0001, now);
-        volume.gain.exponentialRampToValueAtTime(.08, now + .004);
-        volume.gain.exponentialRampToValueAtTime(.0001, now + .055);
-        tone.connect(volume);
-        volume.connect(keypadAudio.destination);
-        tone.onended = () => {
-          tone.disconnect();
-          volume.disconnect();
-        };
-        tone.start(now);
-        tone.stop(now + .055);
+        for (const { offset, duration, frequency, endFrequency } of notes) {
+          const start = now + offset;
+          const end = start + duration;
+          const tone = keypadAudio.createOscillator();
+          const volume = keypadAudio.createGain();
+          tone.frequency.setValueAtTime(frequency, start);
+          if (endFrequency) tone.frequency.exponentialRampToValueAtTime(endFrequency, end - .01);
+          volume.gain.setValueAtTime(.0001, start);
+          volume.gain.exponentialRampToValueAtTime(.08, start + .004);
+          volume.gain.exponentialRampToValueAtTime(.0001, end);
+          tone.connect(volume);
+          volume.connect(keypadAudio.destination);
+          tone.onended = () => {
+            tone.disconnect();
+            volume.disconnect();
+          };
+          tone.start(start);
+          tone.stop(end);
+        }
       } catch (error) {
-        console.warn('Could not play the keypad sound.', error);
+        console.warn('Could not play a game sound.', error);
       }
     }
 
     function enterDigit(digit, commit = false) {
       if (solved) return;
-      playKeySound();
+      playSound(keySound);
       if (clues[selected]) return showStatus('Fixed clues cannot be changed.', true);
       if (commit) return placeDigit(selected, digit);
       if (values[selected]) return showStatus('Hold this square to clear its entry.', true);
