@@ -37,18 +37,16 @@
     h1 { font-size: 2.4rem; line-height: 1; letter-spacing: -.055em; margin: 0; }
     p { margin: 0; }
 
-    .masthead, .brand, .settings, .level-field { display: flex; align-items: center; }
+    .masthead, .brand { display: flex; align-items: center; }
     .masthead { justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1.2rem; }
     .brand { gap: .75rem; }
     .brand-icon { width: 3rem; height: 3rem; flex: none; color: var(--accent); }
     .intro { margin-top: .2rem; color: var(--muted); font-size: .9rem; }
-    .settings { gap: .5rem; }
-    .level-field { gap: .45rem; font-size: .875rem; font-weight: 650; color: var(--muted); }
 
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem); gap: 1.25rem; align-items: start; }
     .board-area { container-type: inline-size; }
 
-    button, select {
+    button {
       font: inherit;
       color: inherit;
       touch-action: manipulation;
@@ -56,7 +54,7 @@
     }
     button { cursor: pointer; }
     button:disabled { cursor: default; opacity: .6; }
-    :is(button, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
     .board {
       display: grid;
@@ -133,7 +131,6 @@
       font-size: .875rem;
       font-weight: 680;
     }
-    select.control { font-size: 1rem; }
     .primary { border-color: var(--accent); background: var(--accent); color: white; white-space: nowrap; }
     .keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
     .keypad .control { padding-inline: 0; }
@@ -182,10 +179,7 @@
       .brand-icon { width: 1.4rem; height: 1.4rem; }
       h1 { font-size: clamp(1.45rem, 5vw, 1.9rem); }
       .intro { display: none; }
-      .settings { gap: .3rem; }
-      .settings select { padding-inline: .35rem; }
-      .settings .primary { padding-inline: .45rem; font-size: .8125rem; }
-      .level-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .primary { padding-inline: .45rem; font-size: .8125rem; }
       .layout { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
       .board-area {
         width: min(100%, max(15.75rem, calc(100svh - 18rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
@@ -228,16 +222,7 @@
           <p class="intro">The classic number puzzle</p>
         </div>
       </div>
-      <div class="settings">
-        <div class="level-field">
-          <label for="level">Difficulty</label>
-          <select id="level" class="control">
-            <option value="difficult">Difficult</option>
-            <option value="expert">Expert</option>
-          </select>
-        </div>
-        <button id="new-game" class="control primary" type="button">New puzzle</button>
-      </div>
+      <button id="new-game" class="control primary" type="button">New puzzle</button>
     </header>
     <div class="layout">
       <div class="board-area">
@@ -252,23 +237,14 @@
   <script>
     'use strict';
 
-    const puzzles = {
-      difficult: [
-        '700000005054000908600000024030004000200001030005000102500032090082107000060080040',
-        '090001064000096700000800000015003902070100400600540008000004317000010020001030000',
-        '000000002060002300009000080000700000310084009270010403000000000402070915150900804',
-        '000700500273906000004800000805300070090002000006501820000108400300005000009007060',
-      ],
-      expert: [
-        '300019002000040090108000073006005009000900000007080200473800051000001000020060000',
-        '904000230000019080000020700408000000027000340530008020300071006070004000001060000',
-        '000000003600000007735000010500007064000009300006010708002480000060200080108000006',
-        '000007080000000500125300460000004206000010050000000709048600000006042900001050003',
-      ],
-    };
+    const expertPuzzles = [
+      '300019002000040090108000073006005009000900000007080200473800051000001000020060000',
+      '904000230000019080000020700408000000027000340530008020300071006070004000001060000',
+      '000000003600000007735000010500007064000009300006010708002480000060200080108000006',
+      '000007080000000500125300460000004206000010050000000709048600000006042900001050003',
+    ];
 
     const board = document.getElementById('board');
-    const level = document.getElementById('level');
     const status = document.getElementById('status');
     const keypad = document.getElementById('keypad');
 
@@ -435,7 +411,7 @@
     }
 
     function startPuzzle() {
-      const choices = puzzles[level.value].filter((seed) => seed !== lastSeed);
+      const choices = expertPuzzles.filter((seed) => seed !== lastSeed);
       const seed = choices[Math.floor(Math.random() * choices.length)];
       const puzzle = variedPuzzle(seed);
       const answer = solvePuzzle(puzzle);
@@ -707,7 +683,6 @@
       }
     });
 
-    level.addEventListener('change', startPuzzle);
     document.getElementById('new-game').addEventListener('click', startPuzzle);
     startPuzzle();
   </script>
