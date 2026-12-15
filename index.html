@@ -29,7 +29,7 @@
       background: radial-gradient(ellipse at 18% 0, #eae2fb, transparent 33rem);
     }
     main {
-      width: min(100% - 2rem, 57rem);
+      width: min(100% - 2rem, 60rem);
       margin-inline: auto;
       padding-top: calc(2rem + env(safe-area-inset-top));
       padding-bottom: calc(1rem + env(safe-area-inset-bottom));
@@ -166,50 +166,6 @@
       background: #e0f3e7;
       color: var(--candidate);
     }
-    #notes[aria-checked="true"] {
-      border-color: #9c83d9;
-    }
-    .input-mode {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: .55rem;
-    }
-    #notes { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
-    #notes-state {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      width: 3rem;
-      height: 1.4rem;
-      padding-inline: .35rem;
-      border-radius: 1rem;
-      background: #ece8f2;
-      color: #4c3b64;
-      font-size: .7rem;
-      line-height: 1;
-    }
-    #notes-state::before {
-      content: '';
-      position: absolute;
-      inset-inline-start: .2rem;
-      width: 1rem;
-      height: 1rem;
-      border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 0 0 1px #675a82;
-    }
-    #notes[aria-checked="true"] #notes-state {
-      justify-content: flex-start;
-      background: var(--accent);
-      color: #fff;
-    }
-    #notes[aria-checked="true"] #notes-state::before {
-      inset-inline-start: auto;
-      inset-inline-end: .2rem;
-      box-shadow: none;
-    }
     #status {
       min-height: 2.6em;
       align-content: center;
@@ -217,7 +173,7 @@
       font-size: .8125rem;
       line-height: 1.3;
     }
-    #status.error { color: #9b242f; }
+    #status.error { color: #9b242f; font-weight: 750; }
     #status.success { color: #1c6b4c; font-weight: 750; }
     @media (hover: hover) {
       .cell:hover:not(.selected) { background: #efe3ff; }
@@ -228,7 +184,7 @@
 
     @media (max-width: 43.99rem) {
       main {
-        width: min(100% - 1rem, 34rem);
+        width: min(100% - .5rem, 35rem);
         padding-top: calc(.5rem + env(safe-area-inset-top));
       }
       .masthead { gap: .5rem; margin-bottom: .5rem; }
@@ -242,7 +198,7 @@
       .level-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .layout { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
       .board-area {
-        width: min(100%, max(15.75rem, calc(100svh - 19.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+        width: min(100%, max(15.75rem, calc(100svh - 18rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
         justify-self: center;
       }
       .panel { margin: 0; gap: .4rem; padding: .45rem .55rem .55rem; }
@@ -262,7 +218,7 @@
       .intro { display: none; }
       .layout { grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem); gap: .75rem; }
       .board-area {
-        width: min(100%, max(15.75rem, calc(100svh - 5.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+        width: min(100%, max(15.75rem, calc(100svh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
         justify-self: end;
       }
       .panel { margin-top: 1.55rem; }
@@ -306,10 +262,7 @@
         <div id="board" class="board" role="grid" aria-labelledby="board-title"></div>
       </section>
       <section class="panel" aria-label="Game controls">
-        <div class="input-mode">
-          <p id="status" role="status"></p>
-          <button id="notes" class="control" type="button" role="switch" aria-checked="true">Notes <span id="notes-state" aria-hidden="true">On</span></button>
-        </div>
+        <p id="status" role="status"></p>
         <div id="keypad" class="keypad" role="group" aria-label="Number keypad"></div>
       </section>
     </div>
@@ -337,14 +290,12 @@
     const progress = document.getElementById('progress');
     const meter = document.getElementById('meter');
     const status = document.getElementById('status');
-    const notesButton = document.getElementById('notes');
-    const notesState = document.getElementById('notes-state');
     const keypad = document.getElementById('keypad');
 
     const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
     const allDigits = 0b111111111;
     const holdTime = 500;
-    const notesHint = 'Tap to edit notes. Hold to enter.';
+    const notesHint = 'Tap a number for notes. Long-press to enter.';
     const bit = (digit) => 1 << (digit - 1);
     const rowOf = (index) => Math.floor(index / 9);
     const colOf = (index) => index % 9;
@@ -354,11 +305,11 @@
       (rowOf(other) === rowOf(index) || colOf(other) === colOf(index) || boxOf(other) === boxOf(index))));
 
     let clues;
+    let solution;
     let values;
     // Store only manual removals; board changes recalculate legality without losing them.
     let hiddenNotes;
     let selected;
-    let notesMode;
     let solved = false;
     let lastSeed;
     let press;
@@ -383,12 +334,40 @@
       return rows.flatMap((row) => columns.map((col) => symbols[seed[row * 9 + col]]));
     }
 
-    function legalMask(index) {
+    function legalMask(index, grid = values) {
       let mask = allDigits;
       for (const other of peers[index]) {
-        if (values[other]) mask &= ~bit(values[other]);
+        if (grid[other]) mask &= ~bit(grid[other]);
       }
       return mask;
+    }
+
+    function solvePuzzle(puzzle) {
+      const grid = puzzle.slice();
+
+      function fill() {
+        let next = -1;
+        let choices = digits;
+        for (const index of positions) {
+          if (grid[index]) continue;
+          const mask = legalMask(index, grid);
+          if (!mask) return false;
+          const candidates = digits.filter((digit) => mask & bit(digit));
+          if (next === -1 || candidates.length < choices.length) {
+            next = index;
+            choices = candidates;
+          }
+        }
+        if (next === -1) return true;
+        for (const digit of choices) {
+          grid[next] = digit;
+          if (fill()) return true;
+        }
+        grid[next] = 0;
+        return false;
+      }
+
+      return fill() ? grid : null;
     }
 
     function visibleNotes(index) {
@@ -434,18 +413,15 @@
       progress.textContent = `${placed} of ${blanks} filled`;
       meter.max = blanks;
       meter.value = placed;
-      notesButton.setAttribute('aria-checked', String(notesMode));
-      notesState.textContent = notesMode ? 'On' : 'Off';
-      notesButton.disabled = solved;
       const selectedNotes = visibleNotes(selected);
-      const allowed = clues[selected] || (notesMode && selectedValue) ? 0 : legalMask(selected);
+      const allowed = selectedValue ? 0 : legalMask(selected);
       for (const [index, button] of numberButtons.entries()) {
         const digitBit = bit(index + 1);
         const possible = Boolean(allowed & digitBit);
         const candidate = Boolean(selectedNotes & digitBit);
         button.classList.toggle('blocked', !possible);
         button.classList.toggle('candidate', candidate);
-        if (notesMode && possible) {
+        if (possible) {
           button.setAttribute('aria-pressed', String(candidate));
         } else {
           button.removeAttribute('aria-pressed');
@@ -458,7 +434,7 @@
       if (selected === index) return;
       selected = index;
       lastTap = undefined;
-      if (status.classList.contains('error')) showStatus(notesMode ? 'Choose a note to hide or bring back.' : 'Choose a number for this square.');
+      if (status.classList.contains('error')) showStatus(notesHint);
       render();
     }
 
@@ -475,12 +451,16 @@
 
     function startPuzzle() {
       const choices = puzzles[level.value].filter((seed) => seed !== lastSeed);
-      lastSeed = choices[Math.floor(Math.random() * choices.length)];
-      clues = variedPuzzle(lastSeed);
+      const seed = choices[Math.floor(Math.random() * choices.length)];
+      const puzzle = variedPuzzle(seed);
+      const answer = solvePuzzle(puzzle);
+      if (!answer) return showStatus('This puzzle could not be loaded. Try New puzzle.', true);
+      lastSeed = seed;
+      clues = puzzle;
+      solution = answer;
       values = clues.slice();
       hiddenNotes = new Uint16Array(81);
       selected = values.indexOf(0);
-      notesMode = true;
       solved = false;
       press = undefined;
       lastTap = undefined;
@@ -489,6 +469,9 @@
     }
 
     function placeDigit(index, digit) {
+      if (digit !== solution[index]) {
+        return showStatus(`Wrong number: ${digit} isn't the answer for this square.`, true);
+      }
       values[index] = digit;
       solved = values.every(Boolean);
       showStatus(solved ? 'Puzzle solved! Nice work.' : `Placed ${digit}. Pencil marks updated.`);
@@ -519,21 +502,18 @@
       }
     }
 
-    function enterDigit(digit, editNotes = notesMode) {
+    function enterDigit(digit, commit = false) {
       if (solved) return;
       if (clues[selected]) return showStatus('Fixed clues cannot be changed.', true);
-      if (editNotes && values[selected]) return showStatus('Hold this square to clear its entry.', true);
+      if (commit) return placeDigit(selected, digit);
+      if (values[selected]) return showStatus('Hold this square to clear its entry.', true);
       if (!(legalMask(selected) & bit(digit))) {
         return showStatus(`${digit} is already in this row, column, or box.`, true);
       }
 
-      if (editNotes) {
-        hiddenNotes[selected] ^= bit(digit);
-        showStatus(`Note ${digit} ${hiddenNotes[selected] & bit(digit) ? 'hidden' : 'restored'}.`);
-        render();
-      } else {
-        placeDigit(selected, digit);
-      }
+      hiddenNotes[selected] ^= bit(digit);
+      showStatus(`Note ${digit} ${hiddenNotes[selected] & bit(digit) ? 'hidden' : 'restored'}.`);
+      render();
     }
 
     function eraseEntry() {
@@ -551,14 +531,6 @@
       hiddenNotes[selected] = 0;
       render();
       showStatus('All possible notes restored for this square.');
-    }
-
-    function toggleNotes() {
-      if (solved) return;
-      notesMode = !notesMode;
-      lastTap = undefined;
-      render();
-      showStatus(notesMode ? notesHint : 'Tap a number to enter it.');
     }
 
     const cells = [];
@@ -605,7 +577,7 @@
       button.addEventListener('click', (event) => {
         const { touch, held } = clickInput(event);
         lastTap = undefined;
-        enterDigit(digit, notesMode && !held);
+        enterDigit(digit, held);
         if (!touch) focusCell();
       });
       keypad.append(button);
@@ -629,6 +601,7 @@
       lastTap = undefined;
       const { key } = event;
       const letter = key.toLowerCase();
+      const numberKey = event.shiftKey && /^Digit[1-9]$/.test(event.code) ? event.code.slice(-1) : key;
       const step = {
         ArrowLeft: colOf(selected) > 0 ? -1 : 0,
         ArrowRight: colOf(selected) < 8 ? 1 : 0,
@@ -639,17 +612,15 @@
         event.preventDefault();
         selectCell(selected + step[key]);
         focusCell();
-      } else if (/^[1-9]$/.test(key) || key === 'Delete' || key === 'Backspace' || letter === 'n' || letter === 'r') {
+      } else if (/^[1-9]$/.test(numberKey) || key === 'Delete' || key === 'Backspace' || letter === 'r') {
         event.preventDefault();
         if (event.repeat) return;
-        if (/^[1-9]$/.test(key)) enterDigit(Number(key));
-        else if (letter === 'n') toggleNotes();
+        if (/^[1-9]$/.test(numberKey)) enterDigit(Number(numberKey), event.shiftKey);
         else if (letter === 'r') restoreNotes();
         else eraseEntry();
       }
     });
 
-    notesButton.addEventListener('click', toggleNotes);
     level.addEventListener('change', startPuzzle);
     document.getElementById('new-game').addEventListener('click', startPuzzle);
     startPuzzle();
