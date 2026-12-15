@@ -300,6 +300,7 @@
     let lastSeed;
     let press;
     let numberPress;
+    let suppressedNumberClick;
     let lastTap;
     let keypadAudio;
 
@@ -560,6 +561,12 @@
       numberPress = undefined;
     }
 
+    function commitNumberPress(input) {
+      input.committed = true;
+      suppressedNumberClick = input;
+      enterDigit(input.digit, true);
+    }
+
     function inButton(button, event) {
       const { left, right, top, bottom } = button.getBoundingClientRect();
       return event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom;
@@ -609,14 +616,12 @@
       button.addEventListener('pointerdown', (event) => {
         if (!event.isPrimary || event.button !== 0 || solved) return;
         cancelNumberPress();
+        suppressedNumberClick = undefined;
         lastTap = undefined;
         const input = { button, digit, id: event.pointerId, type: event.pointerType, started: event.timeStamp, committed: false };
         numberPress = input;
         button.setPointerCapture(event.pointerId);
-        input.timer = setTimeout(() => {
-          input.committed = true;
-          enterDigit(digit, true);
-        }, holdTime);
+        input.timer = setTimeout(() => commitNumberPress(input), holdTime);
       });
       button.addEventListener('click', (event) => {
         if (event.detail !== 0) return;
@@ -639,8 +644,17 @@
       if (press?.type === 'touch') event.preventDefault();
     });
     keypad.addEventListener('contextmenu', (event) => {
-      if (numberPress?.type === 'touch') event.preventDefault();
+      if (event.pointerType === 'touch' || numberPress?.type === 'touch' ||
+          (suppressedNumberClick?.type === 'touch' && suppressedNumberClick.button.contains(event.target))) {
+        event.preventDefault();
+      }
     });
+    keypad.addEventListener('click', (event) => {
+      if (!suppressedNumberClick?.button.contains(event.target) || (!event.pointerType && event.detail === 0)) return;
+      suppressedNumberClick = undefined;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
     window.addEventListener('pointermove', (event) => {
       const input = numberPress;
       if (input?.id === event.pointerId && !input.committed && !inButton(input.button, event)) cancelNumberPress();
@@ -650,8 +664,10 @@
       if (input?.id !== event.pointerId) return;
       cancelNumberPress();
       if (!input.committed && inButton(input.button, event)) {
-        enterDigit(input.digit, event.timeStamp - input.started >= holdTime);
+        if (event.timeStamp - input.started >= holdTime) commitNumberPress(input);
+        else enterDigit(input.digit);
       }
+      if (input.committed) event.preventDefault();
       // A touch hold can fire before release grants permission to play audio.
       if (input.committed && keypadAudio && keypadAudio.state !== 'running') {
         keypadAudio.resume().catch((error) => console.warn('Could not resume game sounds.', error));
