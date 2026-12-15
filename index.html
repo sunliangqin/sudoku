@@ -35,7 +35,6 @@
       padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     }
     h1 { font-size: 2.4rem; line-height: 1; letter-spacing: -.055em; margin: 0; }
-    h2 { font-size: .9rem; margin: 0; }
     p { margin: 0; }
 
     .masthead, .brand, .settings, .level-field { display: flex; align-items: center; }
@@ -48,20 +47,6 @@
 
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem); gap: 1.25rem; align-items: start; }
     .board-area { container-type: inline-size; }
-    .board-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .15rem .5rem; margin-bottom: .4rem; }
-    .progress { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
-    progress {
-      appearance: none;
-      width: 4.5rem;
-      height: .4rem;
-      overflow: hidden;
-      border: 0;
-      border-radius: 1rem;
-      background: var(--line);
-    }
-    progress::-webkit-progress-bar { background: var(--line); }
-    progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
-    progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 
     button, select {
       font: inherit;
@@ -132,7 +117,6 @@
     .panel {
       display: grid;
       gap: .7rem;
-      margin-top: 1.65rem;
       padding: 1rem;
       border: 1px solid var(--line);
       border-radius: 1rem;
@@ -207,7 +191,7 @@
         width: min(100%, max(15.75rem, calc(100svh - 18rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
         justify-self: center;
       }
-      .panel { margin: 0; gap: .4rem; padding: .45rem .55rem .55rem; }
+      .panel { gap: .4rem; padding: .45rem .55rem .55rem; }
     }
 
     @media (max-width: 21rem) {
@@ -227,7 +211,6 @@
         width: min(100%, max(15.75rem, calc(100svh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
         justify-self: end;
       }
-      .panel { margin-top: 1.55rem; }
     }
   </style>
 </head>
@@ -257,16 +240,9 @@
       </div>
     </header>
     <div class="layout">
-      <section class="board-area" aria-labelledby="board-title">
-        <div class="board-heading">
-          <h2 id="board-title">Puzzle</h2>
-          <div class="progress">
-            <p id="progress"></p>
-            <progress id="meter" aria-label="Puzzle completion"></progress>
-          </div>
-        </div>
-        <div id="board" class="board" role="grid" aria-labelledby="board-title"></div>
-      </section>
+      <div class="board-area">
+        <div id="board" class="board" role="grid" aria-label="Puzzle"></div>
+      </div>
       <section class="panel" aria-label="Game controls">
         <p id="status" role="status"></p>
         <div id="keypad" class="keypad" role="group" aria-label="Number keypad"></div>
@@ -293,8 +269,6 @@
 
     const board = document.getElementById('board');
     const level = document.getElementById('level');
-    const progress = document.getElementById('progress');
-    const meter = document.getElementById('meter');
     const status = document.getElementById('status');
     const keypad = document.getElementById('keypad');
 
@@ -422,11 +396,6 @@
         }
       }
 
-      const placed = values.filter((value, index) => value && !clues[index]).length;
-      const blanks = clues.filter((value) => !value).length;
-      progress.textContent = `${placed} of ${blanks} filled`;
-      meter.max = blanks;
-      meter.value = placed;
       const selectedNotes = visibleNotes(selected);
       const allowed = selectedValue ? 0 : legalMask(selected);
       for (const [index, button] of numberButtons.entries()) {
