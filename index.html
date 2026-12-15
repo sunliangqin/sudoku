@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f5f3fc">
+  <title>Sudoku</title>
+  <style>
+    :root {
+      font: 16px/1.4 system-ui, sans-serif;
+      color: #211a38;
+      background: #f5f3fc;
+      --muted: #5e5575;
+      --accent: #5132a5;
+      --candidate: #075c32;
+      --line: #d9d2e7;
+      --rule: #675a82;
+      --surface: #fff;
+      --shadow: 0 10px 28px #39266a12;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      background: radial-gradient(ellipse at 18% 0, #eae2fb, transparent 33rem);
+    }
+    main {
+      width: min(100% - 2rem, 57rem);
+      margin-inline: auto;
+      padding-top: calc(2rem + env(safe-area-inset-top));
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+    h1 { font-size: 2.4rem; line-height: 1; letter-spacing: -.055em; margin: 0; }
+    h2 { font-size: .9rem; margin: 0; }
+    p { margin: 0; }
+
+    .masthead, .brand, .settings, .level-field { display: flex; align-items: center; }
+    .masthead { justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1.2rem; }
+    .brand { gap: .75rem; }
+    .brand-icon { width: 3rem; height: 3rem; flex: none; color: var(--accent); }
+    .intro { margin-top: .2rem; color: var(--muted); font-size: .9rem; }
+    .settings { gap: .5rem; }
+    .level-field { gap: .45rem; font-size: .875rem; font-weight: 650; color: var(--muted); }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem); gap: 1.25rem; align-items: start; }
+    .board-area { container-type: inline-size; }
+    .board-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .15rem .5rem; margin-bottom: .4rem; }
+    .progress { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+    progress {
+      appearance: none;
+      width: 4.5rem;
+      height: .4rem;
+      overflow: hidden;
+      border: 0;
+      border-radius: 1rem;
+      background: var(--line);
+    }
+    progress::-webkit-progress-bar { background: var(--line); }
+    progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
+    progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
+
+    button, select {
+      font: inherit;
+      color: inherit;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: #5132a534;
+    }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .6; }
+    :is(button, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .board {
+      display: grid;
+      grid-template-rows: repeat(9, minmax(0, 1fr));
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 2px solid var(--rule);
+      border-radius: .75rem;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .board, .keypad {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .board-row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+    .board-row:not(:last-child) { border-bottom: 1px solid var(--line); }
+    .board-row:nth-child(3n):not(:last-child) { border-bottom: 2px solid var(--rule); }
+    .square { min-width: 0; }
+    .square:not(:last-child) { border-right: 1px solid var(--line); }
+    .square:nth-child(3n):not(:last-child) { border-right: 2px solid var(--rule); }
+    .cell {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--accent);
+    }
+    .cell.given { color: #211a38; background: #f5f2fa; }
+    .cell.peer { background: #f5efff; }
+    .cell.given.peer { background: #ede6f8; }
+    .cell.match { background: #e4d7fb; }
+    .cell.selected { background: #dfd1fe; box-shadow: inset 0 0 0 2px var(--accent); }
+    .cell:focus-visible { outline-offset: -5px; outline-width: 2px; }
+    .value { font-size: clamp(1.125rem, 6cqw, 2.15rem); font-weight: 650; line-height: 1; }
+    .given .value { font-weight: 780; }
+    .marks {
+      display: grid;
+      grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+      grid-auto-flow: column;
+      align-items: center;
+      width: 89%;
+      height: 89%;
+      text-align: center;
+      font-size: clamp(.53rem, 2.6cqw, .88rem);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .marks[hidden] { display: none; }
+    .mark { color: var(--candidate); font-weight: 650; }
+    .mark:not(.visible) { display: none; }
+
+    .panel {
+      display: grid;
+      gap: .7rem;
+      margin-top: 1.65rem;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .control {
+      min-height: 2.75rem;
+      padding: .25rem .65rem;
+      border: 1px solid var(--line);
+      border-radius: .7rem;
+      background: var(--surface);
+      color: #211a38;
+      font-size: .875rem;
+      font-weight: 680;
+    }
+    select.control { font-size: 1rem; }
+    .primary { border-color: var(--accent); background: var(--accent); color: white; white-space: nowrap; }
+    .keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+    .keypad .control { padding-inline: 0; }
+    .digit {
+      background: #f5f0ff;
+      color: var(--accent);
+      font-size: 1.4rem;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .digit.blocked { background: #f7f6f9; color: #6b617c; }
+    .digit.candidate {
+      border-color: #6a9c7e;
+      background: #e0f3e7;
+      color: var(--candidate);
+    }
+    #notes[aria-checked="true"] {
+      border-color: #9c83d9;
+    }
+    .input-mode {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .55rem;
+    }
+    #notes { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
+    #notes-state {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      width: 3rem;
+      height: 1.4rem;
+      padding-inline: .35rem;
+      border-radius: 1rem;
+      background: #ece8f2;
+      color: #4c3b64;
+      font-size: .7rem;
+      line-height: 1;
+    }
+    #notes-state::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: .2rem;
+      width: 1rem;
+      height: 1rem;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 0 1px #675a82;
+    }
+    #notes[aria-checked="true"] #notes-state {
+      justify-content: flex-start;
+      background: var(--accent);
+      color: #fff;
+    }
+    #notes[aria-checked="true"] #notes-state::before {
+      inset-inline-start: auto;
+      inset-inline-end: .2rem;
+      box-shadow: none;
+    }
+    #status {
+      min-height: 2.6em;
+      align-content: center;
+      color: var(--muted);
+      font-size: .8125rem;
+      line-height: 1.3;
+    }
+    #status.error { color: #9b242f; }
+    #status.success { color: #1c6b4c; font-weight: 750; }
+    @media (hover: hover) {
+      .cell:hover:not(.selected) { background: #efe3ff; }
+      .control:hover:not(:disabled):not(.primary):not(.candidate) { border-color: #9c83d9; }
+      .digit.candidate:hover:not(:disabled) { background: #d3eddd; }
+      .primary:hover { background: #432689; }
+    }
+
+    @media (max-width: 43.99rem) {
+      main {
+        width: min(100% - 1rem, 34rem);
+        padding-top: calc(.5rem + env(safe-area-inset-top));
+      }
+      .masthead { gap: .5rem; margin-bottom: .5rem; }
+      .brand { gap: .35rem; }
+      .brand-icon { width: 1.4rem; height: 1.4rem; }
+      h1 { font-size: clamp(1.45rem, 5vw, 1.9rem); }
+      .intro { display: none; }
+      .settings { gap: .3rem; }
+      .settings select { padding-inline: .35rem; }
+      .settings .primary { padding-inline: .45rem; font-size: .8125rem; }
+      .level-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .layout { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+      .board-area {
+        width: min(100%, max(15.75rem, calc(100svh - 19.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+        justify-self: center;
+      }
+      .panel { margin: 0; gap: .4rem; padding: .45rem .55rem .55rem; }
+    }
+
+    @media (max-width: 21rem) {
+      .brand-icon { display: none; }
+    }
+
+    @media (max-width: 43.99rem) and (min-height: 34rem) and (orientation: portrait) {
+      .panel { position: sticky; bottom: env(safe-area-inset-bottom); z-index: 1; }
+    }
+
+    @media (min-width: 40rem) and (max-height: 34rem) and (orientation: landscape) {
+      main { width: min(100% - 1rem, 46rem); padding-top: calc(.5rem + env(safe-area-inset-top)); }
+      .masthead { margin-bottom: .4rem; }
+      .intro { display: none; }
+      .layout { grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem); gap: .75rem; }
+      .board-area {
+        width: min(100%, max(15.75rem, calc(100svh - 5.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+        justify-self: end;
+      }
+      .panel { margin-top: 1.55rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="currentColor"/>
+          <path d="M12 12h16v16H12zm8 0v16m-8-8h16" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M13 13h6v6h-6zm8 8h6v6h-6z" fill="#d7c6ff"/>
+        </svg>
+        <div>
+          <h1>Sudoku</h1>
+          <p class="intro">The classic number puzzle</p>
+        </div>
+      </div>
+      <div class="settings">
+        <div class="level-field">
+          <label for="level">Difficulty</label>
+          <select id="level" class="control">
+            <option value="difficult">Difficult</option>
+            <option value="expert">Expert</option>
+          </select>
+        </div>
+        <button id="new-game" class="control primary" type="button">New puzzle</button>
+      </div>
+    </header>
+    <div class="layout">
+      <section class="board-area" aria-labelledby="board-title">
+        <div class="board-heading">
+          <h2 id="board-title">Puzzle</h2>
+          <div class="progress">
+            <p id="progress"></p>
+            <progress id="meter" aria-label="Puzzle completion"></progress>
+          </div>
+        </div>
+        <div id="board" class="board" role="grid" aria-labelledby="board-title"></div>
+      </section>
+      <section class="panel" aria-label="Game controls">
+        <div class="input-mode">
+          <p id="status" role="status"></p>
+          <button id="notes" class="control" type="button" role="switch" aria-checked="true">Notes <span id="notes-state" aria-hidden="true">On</span></button>
+        </div>
+        <div id="keypad" class="keypad" role="group" aria-label="Number keypad"></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    'use strict';
+
+    const puzzles = {
+      difficult: [
+        '700000005054000908600000024030004000200001030005000102500032090082107000060080040',
+        '090001064000096700000800000015003902070100400600540008000004317000010020001030000',
+        '000000002060002300009000080000700000310084009270010403000000000402070915150900804',
+        '000700500273906000004800000805300070090002000006501820000108400300005000009007060',
+      ],
+      expert: [
+        '300019002000040090108000073006005009000900000007080200473800051000001000020060000',
+        '904000230000019080000020700408000000027000340530008020300071006070004000001060000',
+        '000000003600000007735000010500007064000009300006010708002480000060200080108000006',
+        '000007080000000500125300460000004206000010050000000709048600000006042900001050003',
+      ],
+    };
+
+    const board = document.getElementById('board');
+    const level = document.getElementById('level');
+    const progress = document.getElementById('progress');
+    const meter = document.getElementById('meter');
+    const status = document.getElementById('status');
+    const notesButton = document.getElementById('notes');
+    const notesState = document.getElementById('notes-state');
+    const keypad = document.getElementById('keypad');
+
+    const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const allDigits = 0b111111111;
+    const holdTime = 500;
+    const notesHint = 'Tap to edit notes. Hold to enter.';
+    const bit = (digit) => 1 << (digit - 1);
+    const rowOf = (index) => Math.floor(index / 9);
+    const colOf = (index) => index % 9;
+    const boxOf = (index) => Math.floor(rowOf(index) / 3) * 3 + Math.floor(colOf(index) / 3);
+    const positions = Array.from({ length: 81 }, (_, index) => index);
+    const peers = positions.map((index) => positions.filter((other) => other !== index &&
+      (rowOf(other) === rowOf(index) || colOf(other) === colOf(index) || boxOf(other) === boxOf(index))));
+
+    let clues;
+    let values;
+    // Store only manual removals; board changes recalculate legality without losing them.
+    let hiddenNotes;
+    let selected;
+    let notesMode;
+    let solved = false;
+    let lastSeed;
+    let press;
+    let lastTap;
+
+    function shuffled(items) {
+      const result = items.slice();
+      for (let index = result.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [result[index], result[other]] = [result[other], result[index]];
+      }
+      return result;
+    }
+
+    function variedPuzzle(seed) {
+      // Relabel digits and reorder rows/columns within or between groups of three.
+      const axis = () => shuffled([0, 1, 2]).flatMap((group) =>
+        shuffled([0, 1, 2]).map((offset) => 3 * group + offset));
+      const rows = axis();
+      const columns = axis();
+      const symbols = [0, ...shuffled(digits)];
+      return rows.flatMap((row) => columns.map((col) => symbols[seed[row * 9 + col]]));
+    }
+
+    function legalMask(index) {
+      let mask = allDigits;
+      for (const other of peers[index]) {
+        if (values[other]) mask &= ~bit(values[other]);
+      }
+      return mask;
+    }
+
+    function visibleNotes(index) {
+      return values[index] ? 0 : legalMask(index) & ~hiddenNotes[index];
+    }
+
+    function showStatus(message, error = false) {
+      status.textContent = message;
+      status.classList.toggle('error', error);
+      status.classList.toggle('success', solved);
+    }
+
+    function locationLabel(index) {
+      return `Row ${rowOf(index) + 1}, column ${colOf(index) + 1}`;
+    }
+
+    function render() {
+      const selectedValue = values[selected];
+      for (const [index, cell] of cells.entries()) {
+        const value = values[index];
+        const mask = visibleNotes(index);
+        const description = value
+          ? `${clues[index] ? 'clue' : 'entry'} ${value}`
+          : mask ? `notes ${digits.filter((digit) => mask & bit(digit)).join(', ')}` : 'empty, no notes shown';
+
+        cell.button.classList.toggle('given', Boolean(clues[index]));
+        cell.button.classList.toggle('selected', index === selected);
+        cell.button.classList.toggle('peer', peers[selected].includes(index));
+        cell.button.classList.toggle('match', Boolean(value && value === selectedValue));
+        cell.button.tabIndex = index === selected ? 0 : -1;
+        cell.button.setAttribute('aria-label', `${locationLabel(index)}, ${description}`);
+        cell.square.setAttribute('aria-selected', String(index === selected));
+        cell.value.textContent = value || '';
+        cell.value.hidden = !value;
+        cell.marks.hidden = Boolean(value);
+        for (const [offset, mark] of Array.from(cell.marks.children).entries()) {
+          mark.classList.toggle('visible', Boolean(mask & bit(offset + 1)));
+        }
+      }
+
+      const placed = values.filter((value, index) => value && !clues[index]).length;
+      const blanks = clues.filter((value) => !value).length;
+      progress.textContent = `${placed} of ${blanks} filled`;
+      meter.max = blanks;
+      meter.value = placed;
+      notesButton.setAttribute('aria-checked', String(notesMode));
+      notesState.textContent = notesMode ? 'On' : 'Off';
+      notesButton.disabled = solved;
+      const selectedNotes = visibleNotes(selected);
+      const allowed = clues[selected] || (notesMode && selectedValue) ? 0 : legalMask(selected);
+      for (const [index, button] of numberButtons.entries()) {
+        const digitBit = bit(index + 1);
+        const possible = Boolean(allowed & digitBit);
+        const candidate = Boolean(selectedNotes & digitBit);
+        button.classList.toggle('blocked', !possible);
+        button.classList.toggle('candidate', candidate);
+        if (notesMode && possible) {
+          button.setAttribute('aria-pressed', String(candidate));
+        } else {
+          button.removeAttribute('aria-pressed');
+        }
+        button.disabled = solved;
+      }
+    }
+
+    function selectCell(index) {
+      if (selected === index) return;
+      selected = index;
+      lastTap = undefined;
+      if (status.classList.contains('error')) showStatus(notesMode ? 'Choose a note to hide or bring back.' : 'Choose a number for this square.');
+      render();
+    }
+
+    function focusCell() {
+      cells[selected].button.focus({ preventScroll: true });
+    }
+
+    function clickInput(event) {
+      const input = press;
+      press = undefined;
+      if (event.detail === 0 || input?.button !== event.currentTarget) return { touch: false, held: false };
+      return { touch: input.type === 'touch', held: event.timeStamp - input.time >= holdTime };
+    }
+
+    function startPuzzle() {
+      const choices = puzzles[level.value].filter((seed) => seed !== lastSeed);
+      lastSeed = choices[Math.floor(Math.random() * choices.length)];
+      clues = variedPuzzle(lastSeed);
+      values = clues.slice();
+      hiddenNotes = new Uint16Array(81);
+      selected = values.indexOf(0);
+      notesMode = true;
+      solved = false;
+      press = undefined;
+      lastTap = undefined;
+      render();
+      showStatus(notesHint);
+    }
+
+    function placeDigit(index, digit) {
+      values[index] = digit;
+      solved = values.every(Boolean);
+      showStatus(solved ? 'Puzzle solved! Nice work.' : `Placed ${digit}. Pencil marks updated.`);
+      render();
+    }
+
+    function confirmSingleNote(index) {
+      if (solved) return;
+      const mask = visibleNotes(index);
+      const candidates = digits.filter((digit) => mask & bit(digit));
+      if (candidates.length === 1) placeDigit(index, candidates[0]);
+    }
+
+    function clickCell(index, event) {
+      selectCell(index);
+      const { touch, held } = clickInput(event);
+      if (held) {
+        lastTap = undefined;
+        if (values[index]) eraseEntry();
+        else restoreNotes();
+      } else if (!touch) {
+        lastTap = undefined;
+      } else if (lastTap?.index === index && event.timeStamp - lastTap.time <= 350) {
+        lastTap = undefined;
+        confirmSingleNote(index);
+      } else {
+        lastTap = { index, time: event.timeStamp };
+      }
+    }
+
+    function enterDigit(digit, editNotes = notesMode) {
+      if (solved) return;
+      if (clues[selected]) return showStatus('Fixed clues cannot be changed.', true);
+      if (editNotes && values[selected]) return showStatus('Hold this square to clear its entry.', true);
+      if (!(legalMask(selected) & bit(digit))) {
+        return showStatus(`${digit} is already in this row, column, or box.`, true);
+      }
+
+      if (editNotes) {
+        hiddenNotes[selected] ^= bit(digit);
+        showStatus(`Note ${digit} ${hiddenNotes[selected] & bit(digit) ? 'hidden' : 'restored'}.`);
+        render();
+      } else {
+        placeDigit(selected, digit);
+      }
+    }
+
+    function eraseEntry() {
+      if (solved) return;
+      if (clues[selected]) return showStatus('Fixed clues cannot be erased.', true);
+      if (!values[selected]) return showStatus('There is no entry in this square to erase.', true);
+      values[selected] = 0;
+      render();
+      showStatus('Entry erased. Pencil marks updated.');
+    }
+
+    function restoreNotes() {
+      if (solved) return;
+      if (values[selected]) return showStatus('Select an empty square to restore its notes.', true);
+      hiddenNotes[selected] = 0;
+      render();
+      showStatus('All possible notes restored for this square.');
+    }
+
+    function toggleNotes() {
+      if (solved) return;
+      notesMode = !notesMode;
+      lastTap = undefined;
+      render();
+      showStatus(notesMode ? notesHint : 'Tap a number to enter it.');
+    }
+
+    const cells = [];
+    for (let row = 0; row < 9; row++) {
+      const boardRow = document.createElement('div');
+      boardRow.className = 'board-row';
+      boardRow.setAttribute('role', 'row');
+      for (let col = 0; col < 9; col++) {
+        const index = row * 9 + col;
+        const square = document.createElement('div');
+        square.className = 'square';
+        square.setAttribute('role', 'gridcell');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cell';
+        const value = document.createElement('span');
+        value.className = 'value';
+        value.setAttribute('aria-hidden', 'true');
+        const marks = document.createElement('span');
+        marks.className = 'marks';
+        marks.setAttribute('aria-hidden', 'true');
+        for (const digit of digits) {
+          const mark = document.createElement('span');
+          mark.className = 'mark';
+          mark.textContent = digit;
+          marks.append(mark);
+        }
+        button.append(value, marks);
+        button.addEventListener('focus', () => selectCell(index));
+        button.addEventListener('click', (event) => clickCell(index, event));
+        button.addEventListener('dblclick', () => confirmSingleNote(index));
+        square.append(button);
+        boardRow.append(square);
+        cells.push({ square, button, value, marks });
+      }
+      board.append(boardRow);
+    }
+
+    const numberButtons = digits.map((digit) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'control digit';
+      button.textContent = digit;
+      button.addEventListener('click', (event) => {
+        const { touch, held } = clickInput(event);
+        lastTap = undefined;
+        enterDigit(digit, notesMode && !held);
+        if (!touch) focusCell();
+      });
+      keypad.append(button);
+      return button;
+    });
+
+    for (const control of [board, keypad]) {
+      control.addEventListener('pointerdown', (event) => {
+        press = event.isPrimary && event.button === 0
+          ? { button: event.target.closest('button'), type: event.pointerType, time: event.timeStamp }
+          : undefined;
+      });
+      control.addEventListener('pointercancel', () => { press = undefined; });
+      control.addEventListener('contextmenu', (event) => {
+        if (press?.type === 'touch') event.preventDefault();
+      });
+    }
+
+    board.addEventListener('keydown', (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      lastTap = undefined;
+      const { key } = event;
+      const letter = key.toLowerCase();
+      const step = {
+        ArrowLeft: colOf(selected) > 0 ? -1 : 0,
+        ArrowRight: colOf(selected) < 8 ? 1 : 0,
+        ArrowUp: rowOf(selected) > 0 ? -9 : 0,
+        ArrowDown: rowOf(selected) < 8 ? 9 : 0,
+      };
+      if (Object.hasOwn(step, key)) {
+        event.preventDefault();
+        selectCell(selected + step[key]);
+        focusCell();
+      } else if (/^[1-9]$/.test(key) || key === 'Delete' || key === 'Backspace' || letter === 'n' || letter === 'r') {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (/^[1-9]$/.test(key)) enterDigit(Number(key));
+        else if (letter === 'n') toggleNotes();
+        else if (letter === 'r') restoreNotes();
+        else eraseEntry();
+      }
+    });
+
+    notesButton.addEventListener('click', toggleNotes);
+    level.addEventListener('change', startPuzzle);
+    document.getElementById('new-game').addEventListener('click', startPuzzle);
+    startPuzzle();
+  </script>
+</body>
+</html>
